@@ -84,20 +84,54 @@ readCsv('history.csv').forEach((r, i) => {
 const dates = [...byDate.keys()];
 if (dates.join() !== [...dates].sort().join()) throw new Error('history.csv dates must be in order, oldest first');
 
+// ---- sales: made right after a weekly update, at that update's prices ----
+const salesByDate = new Map();
+const saleRows = readCsv('sales.csv');
+if (saleRows.map((r) => r.date).join() !== saleRows.map((r) => r.date).sort().join()) throw new Error('sales.csv dates must be in order, oldest first');
+saleRows.forEach((r, i) => {
+  const where = `sales.csv line ${i + 2}`;
+  const day = byDate.get(r.date);
+  if (!day) throw new Error(`${where}: ${r.date} has no weekly update in history.csv`);
+  const held = day.get(r.symbol);
+  if (!held) throw new Error(`${where}: ${r.symbol} is not held on ${r.date}`);
+  const s = {
+    date: r.date, h: holdings.find((h) => h.symbol === r.symbol), shares: toInt(r.shares, where),
+    priceC: toCents(r.price, where), time: r.quote_time, feeC: toCents(r.fee_per_share, where),
+  };
+  if (s.priceC !== held.priceC || s.time !== held.time) throw new Error(`${where}: price and quote_time must match ${r.date} in history.csv`);
+  if (s.shares > held.shares) throw new Error(`${where}: selling ${s.shares} ${r.symbol} but only ${held.shares} held`);
+  if (s.feeC >= s.priceC) throw new Error(`${where}: fee is not less than the price`);
+  if (!salesByDate.has(r.date)) salesByDate.set(r.date, new Map());
+  const sold = salesByDate.get(r.date);
+  if (sold.has(r.symbol)) throw new Error(`${where}: ${r.symbol} sold twice on ${r.date}`);
+  s.grossC = s.priceC * s.shares;
+  s.netC = (s.priceC - s.feeC) * s.shares;
+  sold.set(r.symbol, s);
+});
+const salesOn = (date) => [...(salesByDate.get(date) || new Map()).values()];
+const soldShares = (date, symbol) => salesByDate.get(date)?.get(symbol)?.shares ?? 0;
+
 const weeks = dates.map((date, i) => {
   const day = byDate.get(date);
-  const missing = symbols.filter((s) => !day.has(s));
-  if (missing.length) throw new Error(`${date} is missing prices for ${missing.join(', ')}`);
   const prevDate = i > 0 ? dates[i - 1] : null;
   const prev = prevDate ? byDate.get(prevDate) : null;
-  const rows = holdings.map((h) => {
+  // Shares carried from last week, less any sold right after last week's update.
+  const expected = prev
+    ? new Map([...prev].map(([s, v]) => [s, v.shares - soldShares(prevDate, s)]).filter(([, n]) => n > 0))
+    : new Map(holdings.map((h) => [h.symbol, h.shares]));
+  const missing = [...expected.keys()].filter((s) => !day.has(s));
+  if (missing.length) throw new Error(`${date} is missing prices for ${missing.join(', ')}`);
+  day.forEach((v, s) => {
+    if (!expected.has(s)) throw new Error(`${date} has ${s}, which is no longer held`);
+    if (v.shares !== expected.get(s)) {
+      throw new Error(`${s} shares changed from ${expected.get(s)} to ${v.shares} on ${date}; record trades as AGENTS.md describes`);
+    }
+  });
+  const rows = holdings.filter((h) => day.has(h.symbol)).map((h) => {
     const cur = day.get(h.symbol);
     const last = prev ? prev.get(h.symbol) : null;
-    if (last && last.shares !== cur.shares) {
-      throw new Error(`${h.symbol} shares changed from ${last.shares} to ${cur.shares} on ${date}; record trades as AGENTS.md describes`);
-    }
     const thisC = cur.priceC * cur.shares;
-    const lastC = last ? last.priceC * last.shares : null;
+    const lastC = last ? last.priceC * cur.shares : null;
     const diffC = last ? thisC - lastC : null;
     const perShareC = last ? cur.priceC - last.priceC : null;
     if (last && perShareC * cur.shares !== diffC) throw new Error(`${date} ${h.symbol}: per-share difference does not reconcile`);
@@ -117,14 +151,30 @@ holdings.forEach((h) => {
 });
 
 // Profit/loss starts at $0.00 and carries forward: each week adds its difference
-// to last week's saved amount. Unspent budget is never counted.
-weeks.forEach((w, i) => { w.plC = i === 0 ? 0 : weeks[i - 1].plC + w.diffC; });
-// Cross-check: with shares unchanged, the carried amount equals stock value minus purchase cost.
-weeks.forEach((w) => { if (w.plC !== w.thisC - purchaseC) throw new Error(`${w.date}: profit/loss does not reconcile`); });
+// to last week's saved amount. Unspent budget is never counted. A sale adds its
+// after-fee proceeds to that week's amount (the user's rule), and the result is
+// the balance carried into the next week.
+weeks.forEach((w, i) => {
+  w.sales = salesOn(w.date);
+  w.plC = i === 0 ? 0 : weeks[i - 1].afterSaleC + w.diffC;
+  w.afterSaleC = w.plC + w.sales.reduce((a, s) => a + s.netC, 0);
+});
+// Cross-check: the carried amount equals stock value minus purchase cost, plus,
+// for each earlier sale, the sold shares' value and the proceeds added for them.
+let soldBackC = 0;
+weeks.forEach((w) => {
+  if (w.plC !== w.thisC - purchaseC + soldBackC) throw new Error(`${w.date}: profit/loss does not reconcile`);
+  soldBackC += w.sales.reduce((a, s) => a + s.grossC + s.netC, 0);
+});
 
-const plNote = (w, i) => (i === 0
-  ? 'Starting point. Each update adds that week’s difference.'
-  : `Last week’s ${signed(weeks[i - 1].plC)} plus this week’s difference of ${signed(w.diffC)}`);
+const andList = (items) => (items.length < 3 ? items.join(' and ') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`);
+const plNote = (w, i) => {
+  if (i === 0) return 'Starting point. Each update adds that week’s difference.';
+  const prev = weeks[i - 1];
+  return prev.sales.length
+    ? `Last week’s ${signed(prev.afterSaleC)} balance after selling ${andList(prev.sales.map((s) => s.h.company))} plus this week’s difference of ${signed(w.diffC)}`
+    : `Last week’s ${signed(prev.plC)} plus this week’s difference of ${signed(w.diffC)}`;
+};
 
 // The website shows only the latest week. Earlier weeks (after the starting week,
 // whose prices appear as week 2's "last week") roll off into the Word archive.
@@ -201,6 +251,8 @@ const head = (title, description) => `<!doctype html>
     .pl-label { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
     .pl-value { margin-top: 6px; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
     .later { margin-top: 56px; }
+    .note a { color: inherit; }
+    .sale table { min-width: 860px; }
     @media (max-width: 600px) {
       main { padding: 32px 16px 64px; }
       .tabs { margin-bottom: 32px; }
@@ -211,6 +263,7 @@ const head = (title, description) => `<!doctype html>
       th + th, td + td { padding-left: 10px; }
       td { padding: 12px 0; }
       .week table { min-width: 760px; }
+      .sale table { min-width: 720px; }
       .pl-value { font-size: 32px; }
       .download { display: block; text-align: center; margin-top: 40px; }
     }
@@ -220,6 +273,7 @@ const head = (title, description) => `<!doctype html>
 const tabs = (current) => `    <nav class="tabs" aria-label="Pages">
       <a href="./"${current === 'picks' ? ' aria-current="page"' : ''}>Picks</a>
       <a href="weekly.html"${current === 'weekly' ? ' aria-current="page"' : ''}>Weekly</a>
+      <a href="sell.html"${current === 'sell' ? ' aria-current="page"' : ''}>Sell</a>
     </nav>`;
 
 // ---- Picks tab ----
@@ -342,11 +396,83 @@ ${weeklyRows}
       <div class="pl">
         <p class="pl-label">Profit / loss</p>
         <p class="pl-value">${signed(latest.plC)}</p>
-        <p class="note">${plNote(latest, latestIndex)}</p>
-      </div>
+        <p class="note">${esc(plNote(latest, latestIndex))}</p>
+${latest.sales.length ? `        <p class="note">Sold after this update: ${esc(andList(latest.sales.map((s) => `${s.shares} share${s.shares === 1 ? '' : 's'} of ${s.h.company}`)))}. <a href="sell.html">See the new balance</a>.</p>\n` : ''}      </div>
     </section>
 
 ${archiveBlock}
+  </main>
+</body>
+</html>
+`;
+
+// ---- Sell tab: the latest sale, starting from that day's profit/loss ----
+const saleWeek = weeks.findLast((w) => w.sales.length);
+let sellBody = '    <h1>Sell</h1>\n    <p class="meta">No shares have been sold yet.</p>';
+if (saleWeek) {
+  const fees = [...new Set(saleWeek.sales.map((s) => s.feeC))];
+  const feeLabel = fees.length === 1 ? `${usd(fees[0])}/share` : 'per-share';
+  let balanceC = saleWeek.plC;
+  const sellRows = saleWeek.sales.map((s) => {
+    balanceC += s.netC;
+    return `            <tr>
+              <td>${esc(s.h.company)}</td>
+              <td class="sym">${s.h.symbol}</td>
+              <td class="num">${usd(s.priceC)}</td>
+              <td class="num">${s.shares}</td>
+              <td class="num">${usd(s.grossC)}</td>
+              <td class="num">${usd(s.netC)}</td>
+              <td class="num">${signed(balanceC)}</td>
+            </tr>`;
+  }).join('\n');
+  const grossC = saleWeek.sales.reduce((a, s) => a + s.grossC, 0);
+  const netC = saleWeek.afterSaleC - saleWeek.plC;
+  sellBody = `    <h1>Sell</h1>
+    <p class="meta">Sold ${longDate(saleWeek.date)} at the ${timeRange(saleWeek.sales.map((s) => s.time))} update prices &middot; ${fees.length === 1 ? `${usd(fees[0])} per share` : 'per-share'} selling fee &middot; starting balance ${signed(saleWeek.plC)}, that day’s profit/loss</p>
+
+    <section class="sale">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Company</th>
+              <th scope="col">Symbol</th>
+              <th scope="col" class="num">Price per share &middot; ${shortDate(saleWeek.date)}</th>
+              <th scope="col" class="num">Shares to sell</th>
+              <th scope="col" class="num">Total sale</th>
+              <th scope="col" class="num">Added to balance after ${feeLabel} fee</th>
+              <th scope="col" class="num">New balance</th>
+            </tr>
+          </thead>
+          <tbody>
+${sellRows}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td class="num">${usd(grossC)}</td>
+              <td class="num">${usd(netC)}</td>
+              <td class="num">${signed(saleWeek.afterSaleC)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="pl">
+        <p class="pl-label">New balance</p>
+        <p class="pl-value">${signed(saleWeek.afterSaleC)}</p>
+        <p class="note">Profit/loss of ${signed(saleWeek.plC)} on ${shortDate(saleWeek.date)} plus ${usd(netC)} from the sale</p>
+      </div>
+    </section>`;
+}
+
+const sell = `${head('Sell', 'Shares sold from the stock picks portfolio, the selling fee and the new balance.')}
+<body>
+  <main class="wide">
+${tabs('sell')}
+${sellBody}
   </main>
 </body>
 </html>
@@ -435,9 +561,13 @@ async function writeArchive() {
 (async () => {
   fs.writeFileSync(path.join(DIR, 'index.html'), picks);
   fs.writeFileSync(path.join(DIR, 'weekly.html'), weekly);
+  fs.writeFileSync(path.join(DIR, 'sell.html'), sell);
   const archiveStatus = await writeArchive();
   console.log(`purchase ${usd(purchaseC)} on ${dates[0]}`);
   console.log(`weekly tab ${latest.date} (${latest.times})${latest.prevDate ? ` vs ${latest.prevDate}` : ''}`);
   console.log(`  this week ${usd(latest.thisC)}  difference ${latest.diffC === null ? 'n/a' : signed(latest.diffC)}  profit/loss ${signed(latest.plC)}`);
+  if (saleWeek) console.log(`sell tab ${saleWeek.date}: ${saleWeek.sales.map((s) => `${s.shares} ${s.h.symbol}`).join(', ')}  balance ${signed(saleWeek.plC)} -> ${signed(saleWeek.afterSaleC)}`);
+  const next = [...byDate.get(latest.date)].filter(([s, v]) => v.shares - soldShares(latest.date, s) > 0);
+  console.log(`next update: ${next.length} symbols: ${next.map(([s]) => s).join(' ')}`);
   console.log(`archive: ${archiveStatus}`);
 })().catch((e) => { console.error(e.message); process.exit(1); });

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sell</title>
+  <meta name="description" content="Shares sold from the stock picks portfolio, the selling fee and the new balance.">
+  <style>
+    :root { --fg: #000; --bg: #fff; --muted: #6e6e6e; --rule: #e6e6e6; }
+    @media (prefers-color-scheme: dark) {
+      :root { --fg: #fff; --bg: #000; --muted: #9a9a9a; --rule: #262626; }
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 64px 24px 96px; }
+    main.wide { max-width: 1040px; }
+    .tabs { display: flex; gap: 28px; margin-bottom: 48px; font-size: 15px; }
+    .tabs a { color: var(--muted); text-decoration: none; padding-bottom: 4px; border-bottom: 1px solid transparent; }
+    .tabs a:hover { color: var(--fg); }
+    .tabs a[aria-current="page"] { color: var(--fg); border-bottom-color: var(--fg); }
+    h1 { font-size: 32px; font-weight: 600; letter-spacing: -0.025em; line-height: 1.15; }
+    .meta { margin-top: 10px; color: var(--muted); font-size: 15px; }
+    .table-wrap { margin-top: 56px; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th {
+      padding: 0 0 12px;
+      border-bottom: 1px solid var(--fg);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.06em;
+      text-align: left;
+      text-transform: uppercase;
+      vertical-align: bottom;
+    }
+    td { padding: 15px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+    th + th, td + td { padding-left: 20px; }
+    .num { text-align: right; white-space: nowrap; }
+    .sym { font-weight: 500; letter-spacing: 0.02em; }
+    tfoot td { border-top: 1px solid var(--fg); border-bottom: 0; font-weight: 600; }
+    .note { margin-top: 16px; color: var(--muted); font-size: 14px; }
+    .download {
+      display: inline-block;
+      margin-top: 56px;
+      padding: 13px 22px;
+      border: 1px solid var(--fg);
+      color: var(--fg);
+      font-size: 15px;
+      text-decoration: none;
+      transition: background 0.15s, color 0.15s;
+    }
+    .download:hover, .download:focus-visible { background: var(--fg); color: var(--bg); outline: none; }
+    .download span { color: var(--muted); }
+    .download:hover span, .download:focus-visible span { color: inherit; }
+    .week table { min-width: 960px; }
+    th.group { text-align: center; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+    thead tr + tr th { padding-top: 8px; }
+    .empty { color: var(--muted); }
+    .pl { margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--fg); }
+    .pl-label { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
+    .pl-value { margin-top: 6px; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+    .later { margin-top: 56px; }
+    .note a { color: inherit; }
+    .sale table { min-width: 860px; }
+    @media (max-width: 600px) {
+      main { padding: 32px 16px 64px; }
+      .tabs { margin-bottom: 32px; }
+      h1 { font-size: 26px; }
+      .table-wrap { margin-top: 40px; }
+      table { font-size: 14px; }
+      th { font-size: 11px; letter-spacing: 0.04em; }
+      th + th, td + td { padding-left: 10px; }
+      td { padding: 12px 0; }
+      .week table { min-width: 760px; }
+      .sale table { min-width: 720px; }
+      .pl-value { font-size: 32px; }
+      .download { display: block; text-align: center; margin-top: 40px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wide">
+    <nav class="tabs" aria-label="Pages">
+      <a href="./">Picks</a>
+      <a href="weekly.html">Weekly</a>
+      <a href="sell.html" aria-current="page">Sell</a>
+    </nav>
+    <h1>Sell</h1>
+    <p class="meta">Sold Nov 30, 2026 at the 11:21 AM ET update prices &middot; $3.00 per share selling fee &middot; starting balance −$418.75, that day’s profit/loss</p>
+
+    <section class="sale">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Company</th>
+              <th scope="col">Symbol</th>
+              <th scope="col" class="num">Price per share &middot; Nov 30</th>
+              <th scope="col" class="num">Shares to sell</th>
+              <th scope="col" class="num">Total sale</th>
+              <th scope="col" class="num">Added to balance after $3.00/share fee</th>
+              <th scope="col" class="num">New balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Vulcan Materials</td>
+              <td class="sym">VMC</td>
+              <td class="num">$293.39</td>
+              <td class="num">7</td>
+              <td class="num">$2,053.73</td>
+              <td class="num">$2,032.73</td>
+              <td class="num">+$1,613.98</td>
+            </tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td>Total</td>
+              <td></td>
+              <td></td>
+              <td></td>
+              <td class="num">$2,053.73</td>
+              <td class="num">$2,032.73</td>
+              <td class="num">+$1,613.98</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      <div class="pl">
+        <p class="pl-label">New balance</p>
+        <p class="pl-value">+$1,613.98</p>
+        <p class="note">Profit/loss of −$418.75 on Nov 30 plus $2,032.73 from the sale</p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

@@ -66,6 +66,8 @@
     .pl-label { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; }
     .pl-value { margin-top: 6px; font-size: 40px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
     .later { margin-top: 56px; }
+    .note a { color: inherit; }
+    .sale table { min-width: 860px; }
     @media (max-width: 600px) {
       main { padding: 32px 16px 64px; }
       .tabs { margin-bottom: 32px; }
@@ -76,6 +78,7 @@
       th + th, td + td { padding-left: 10px; }
       td { padding: 12px 0; }
       .week table { min-width: 760px; }
+      .sale table { min-width: 720px; }
       .pl-value { font-size: 32px; }
       .download { display: block; text-align: center; margin-top: 40px; }
     }
@@ -86,6 +89,7 @@
     <nav class="tabs" aria-label="Pages">
       <a href="./">Picks</a>
       <a href="weekly.html" aria-current="page">Weekly</a>
+      <a href="sell.html">Sell</a>
     </nav>
     <h1>Weekly Tracker</h1>
     <p class="meta">Prices as of Nov 30, 2026, 11:21–11:26 AM ET &middot; compared with Nov 23, 2026</p>
@@ -275,6 +279,7 @@
         <p class="pl-label">Profit / loss</p>
         <p class="pl-value">−$418.75</p>
         <p class="note">Last week’s −$641.87 plus this week’s difference of +$223.12</p>
+        <p class="note">Sold after this update: 7 shares of Vulcan Materials. <a href="sell.html">See the new balance</a>.</p>
       </div>
     </section>
 

@@ -12,6 +12,10 @@ A minimal, black-and-white site for the business class portfolio.
   the difference for one share and for all shares, and the profit or loss. Profit/loss started at $0.00 and each
   week adds that week's difference. Weeks that roll off the page are saved in
   `Weekly-Archive.docx`, linked from the tab.
+- **Sell** tab: the latest sale. For each stock sold it lists the price, shares
+  sold, total sale, the amount added to the balance after the $3.00/share
+  selling fee, and the new balance, which starts from that day's profit/loss.
+  Sold-out stocks drop off the next weekly update.
 
 Prices are live Stock Analysis quotes taken at the moment of each update.
 
@@ -25,5 +29,6 @@ Older weeks are never edited.
 |---|---|
 | `portfolio.csv` | Original holdings and purchase prices |
 | `history.csv` | Every week's prices (append only) |
-| `build.js` | Generates both pages and the weekly archive, and checks the math (`npm install` first) |
+| `sales.csv` | Every sale (append only) |
+| `build.js` | Generates all three pages and the weekly archive, and checks the math (`npm install` first) |
 | `tools/build_doc.js` | Rebuilds the Word write-up |
